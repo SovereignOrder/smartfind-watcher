@@ -61,36 +61,16 @@ async function getAvailableJobs(page) {
 
     await page.goto("about:blank");
 
-    let response;
+    await page.goto("about:blank");
 
-    try {
-        [response] = await Promise.all([
-            page.waitForResponse(isJobsResponse, { timeout: 20000 }),
+    const [response] = await Promise.all([
+        page.waitForResponse(isJobsResponse, { timeout: 20000 }),
 
-            page.goto(SMARTFIND_URL, {
-                waitUntil: "domcontentloaded",
-                timeout: 20000
-            })
-        ]);
-
-    } catch (error) {
-        const url = new URL(page.url());
-
-        if (url.origin !== smartfindOrigin ||
-            url.pathname !== "/logOnInitAction.do") {
-            throw error;
-        }
-
-        console.log("SmartFind sign-in page detected. Starting Microsoft sign-in.");
-
-        [response] = await Promise.all([
-            page.waitForResponse(isJobsResponse, { timeout: 60000 }),
-
-            page.locator('a[href="/sso/oidc/login/2/?source=web"]').click({
-                timeout: 10000
-            })
-        ]);
-    }
+        page.goto(SMARTFIND_URL, {
+            waitUntil: "domcontentloaded",
+            timeout: 20000
+        })
+    ]);
 
     if (!response.ok()) {
         throw new Error(`SmartFind returned HTTP ${response.status()}`);
@@ -103,6 +83,37 @@ async function getAvailableJobs(page) {
     }
 
     return jobs;
+}
+async function signInIfNeeded(page) {
+    const url = new URL(page.url());
+
+    if (url.origin === new URL(SMARTFIND_URL).origin &&
+        url.pathname === "/logOnInitAction.do") {
+
+        const link = page.locator(
+            'a[href="/sso/oidc/login/2/?source=web"]'
+        );
+
+        const option = link.locator(":scope > div");
+
+        const linkVisible = await link.isVisible();
+
+        console.log("Link visible:", linkVisible);
+        console.log("Microsoft div visible:", await option.isVisible());
+        console.log("Sign-in section visible:",
+            await page.locator("#supportedBrowser").isVisible()
+        );
+
+        const target = linkVisible ? link : option;
+
+        await target.click({ timeout: 10000 });
+
+        await page.waitForURL(SMARTFIND_URL, {
+            timeout: 60000
+        });
+
+        console.log("Returned to Available Jobs.");
+    }
 }
 
 async function main() {
@@ -125,6 +136,8 @@ async function main() {
         waitUntil: "domcontentloaded",
         timeout: 20000
     });
+
+    await signInIfNeeded(keepAlivePage);
 
     // Use a separate tab for scans.
     const scanPage = await context.newPage();
@@ -195,16 +208,7 @@ async function main() {
                 url.pathname === "/logOnInitAction.do") {
 
                 try {
-                    await scanPage.locator(
-                        'a[href="/sso/oidc/login/2/?source=web"]'
-                    ).click({ timeout: 10000 });
-
-                    await scanPage.waitForURL(SMARTFIND_URL, {
-                        timeout: 60000
-                    });
-
-                    console.log("Returned to Available Jobs.");
-
+                    await signInIfNeeded(scanPage);
                 } catch (loginError) {
                     console.error("Sign-in failed:", loginError.message);
                 }
@@ -213,6 +217,8 @@ async function main() {
         // Wait before checking again
         await sleep(CHECK_INTERVAL);
     }
+
+
 
 } // End of main()
 
