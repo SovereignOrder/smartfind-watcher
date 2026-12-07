@@ -49,17 +49,23 @@ async function sendNotification(job) {
 
 // Start Listening before loading SmartFind
 async function getAvailableJobs(page) {
-        // Start each scan from a blank page.
-        await page.goto("about:blank");
+    const smartfindOrigin = new URL(SMARTFIND_URL).origin;
 
-        // Start listening before SmartFind loads.
-        const [response] = await Promise.all([
-            page.waitForResponse(
-                response =>
-                    new URL(response.url()).pathname === "/api/job/available" &&
-                    response.request().method() === "POST",
-                { timeout: 20000 }
-            ),
+    const isJobsResponse = response => {
+        const url = new URL(response.url());
+
+        return url.origin === smartfindOrigin &&
+            url.pathname === "/api/job/available" &&
+            response.request().method() === "POST";
+    };
+
+    await page.goto("about:blank");
+
+    let response;
+
+    try {
+        [response] = await Promise.all([
+            page.waitForResponse(isJobsResponse, { timeout: 20000 }),
 
             page.goto(SMARTFIND_URL, {
                 waitUntil: "domcontentloaded",
@@ -67,142 +73,131 @@ async function getAvailableJobs(page) {
             })
         ]);
 
-        if (!response.ok()) {
-            throw new Error(
-                `SmartFind returned HTTP ${response.status()}`
-            );
+    } catch (error) {
+        const url = new URL(page.url());
+
+        if (url.origin !== smartfindOrigin ||
+            url.pathname !== "/logOnInitAction.do") {
+            throw error;
         }
 
-        const jobs = await response.json();
+        console.log("SmartFind sign-in page detected. Starting Microsoft sign-in.");
 
-        if (!Array.isArray(jobs)) {
-            throw new Error("SmartFind did not return a job array");
-        }
+        [response] = await Promise.all([
+            page.waitForResponse(isJobsResponse, { timeout: 60000 }),
 
-        return jobs;
-
-        // Leaves SmartFind to create a fresh initialization of the SmartFind app
-        // Done to bypass the HTTP 400 Response from a normal SmartFind reload 
-        // await page.goto("about:blank");
-
-        // Start listening BEFORE loading SmartFind
-        // const responsePromise = page.waitForResponse(
-        //     response =>
-        //         response.url().includes("/api/job/available") &&
-        //         response.request().method() === "POST" &&
-        //         response.status() === 200,
-        //     {
-        //         timeout: 20000
-        //     }
-        // );
-
-        // Load SmartFind from blank page
-        // await page.goto(SMARTFIND_URL);
-
-        // Wait for SmartFind's successful available jobs request
-        // const response = await page.request.fetch(
-        //     availableRequest
-        // );
-
-        // if (!response.ok()) {
-        //     throw new Error(
-        //         `SmartFind returned HTTP ${response.status()}`
-        //     );
-        // }
-
-        // // Convert JSON response into Javascript data
-        // return await response.json();
+            page.locator('a[href="/sso/oidc/login/2/?source=web"]').click({
+                timeout: 10000
+            })
+        ]);
     }
 
-    async function main() {
-        console.log("Starting SmartFind Watcher...");
+    if (!response.ok()) {
+        throw new Error(`SmartFind returned HTTP ${response.status()}`);
+    }
 
-        // Context = Persistent Browser environment
-        const context = await chromium.launchPersistentContext(
-            "./smartfind-profile",
-            {
-                headless: false
-            }
-        );
+    const jobs = await response.json();
 
-        // Use the initial tab if one is available.
-        const keepAlivePage =
-            context.pages()[0] ?? await context.newPage();
+    if (!Array.isArray(jobs)) {
+        throw new Error("SmartFind did not return a job array");
+    }
 
-        // Leave SmartFind open in this tab.
-        await keepAlivePage.goto(SMARTFIND_URL, {
-            waitUntil: "domcontentloaded",
-            timeout: 20000
-        });
+    return jobs;
+}
 
-        // Use a separate tab for scans.
-        const scanPage = await context.newPage();
+async function main() {
+    console.log("Starting SmartFind Watcher...");
 
-        let knownJobIds = new Set();
-        let initialized = false;
+    // Context = Persistent Browser environment
+    const context = await chromium.launchPersistentContext(
+        "./smartfind-profile",
+        {
+            headless: false
+        }
+    );
 
-        while (true) {
+    // Use the initial tab if one is available.
+    const keepAlivePage =
+        context.pages()[0] ?? await context.newPage();
 
-            try {
-                const jobs = await getAvailableJobs(scanPage);
+    // Leave SmartFind open in this tab.
+    await keepAlivePage.goto(SMARTFIND_URL, {
+        waitUntil: "domcontentloaded",
+        timeout: 20000
+    });
+
+    // Use a separate tab for scans.
+    const scanPage = await context.newPage();
+
+    let knownJobIds = new Set();
+    let initialized = false;
+
+    while (true) {
+
+        try {
+            const jobs = await getAvailableJobs(scanPage);
+
+            console.log(
+                `[${new Date().toLocaleTimeString()}] ` +
+                `${jobs.length} available job(s)`
+            );
+
+            const currentJobIds = new Set(
+                jobs.map(job => job.jobId)
+            );
+
+            if (!initialized) {
+                knownJobIds = currentJobIds;
+                initialized = true; // If this is the 1st successful scan
 
                 console.log(
-                    `[${new Date().toLocaleTimeString()}] ` +
-                    `${jobs.length} available job(s)`
+                    `Initial state recorded: ${jobs.length} existing job(s).`
                 );
+            }
 
-                const currentJobIds = new Set(
-                    jobs.map(job => job.jobId)
-                );
+            else {
+                for (const job of jobs) {
+                    if (!knownJobIds.has(job.jobId)) {
+                        console.log("\n🚨 NEW SMARTFIND JOB 🚨");
+                        console.log(`School: ${job.locationName}`);
+                        console.log(`Classification: ${job.classfName}`);
+                        console.log(`Start: ${job.jobStart}`);
+                        console.log(`End: ${job.jobEnd}`);
+                        console.log(`Job ID: ${job.jobId}\n`);
 
-                if (!initialized) {
-                    knownJobIds = currentJobIds;
-                    initialized = true; // If this is the 1st successful scan
+                        try {
+                            await sendNotification(job);
 
-                    console.log(
-                        `Initial state recorded: ${jobs.length} existing job(s).`
-                    );
-                }
-
-                else {
-                    for (const job of jobs) {
-                        if (!knownJobIds.has(job.jobId)) {
-                            console.log("\n🚨 NEW SMARTFIND JOB 🚨");
-                            console.log(`School: ${job.locationName}`);
-                            console.log(`Classification: ${job.classfName}`);
-                            console.log(`Start: ${job.jobStart}`);
-                            console.log(`End: ${job.jobEnd}`);
-                            console.log(`Job ID: ${job.jobId}\n`);
-
-                            try {
-                                await sendNotification(job);
-
-                                console.log("ntfy notification sent.");
-                            } catch (error) {
-                                console.error(
-                                    "ntfy notification failed:",
-                                    error.message
-                                );
-                            }
+                            console.log("ntfy notification sent.");
+                        } catch (error) {
+                            console.error(
+                                "ntfy notification failed:",
+                                error.message
+                            );
                         }
                     }
                 }
-
-                knownJobIds = currentJobIds;
-
-                console.dir(jobs, { depth: null });
-
-            } catch (error) {
-                console.error(
-                    `[${new Date().toLocaleTimeString()}] Scan failed:  `,
-                    error.message.split("\n")[0]
-                );
             }
-            // Wait before checking again
-            await sleep(CHECK_INTERVAL);
+
+            knownJobIds = currentJobIds;
+
+            console.dir(jobs, { depth: null });
+
+        } catch (error) {
+            console.error(
+                `[${new Date().toLocaleTimeString()}] Scan failed:  `,
+                error.message.split("\n")[0]
+            );
+
+            
+
+
         }
+        // Wait before checking again
+        await sleep(CHECK_INTERVAL);
+    }
 
-    } // End of main()
+} // End of main()
 
 
-    main();
+main();
