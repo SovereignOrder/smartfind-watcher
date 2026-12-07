@@ -104,6 +104,26 @@ async function signInIfNeeded(page) {
             await page.locator("#supportedBrowser").isVisible()
         );
 
+        console.table(await option.evaluate(element => {
+    const rows = [];
+
+    for (let node = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+
+        rows.push({
+            tag: node.tagName,
+            id: node.id,
+            display: style.display,
+            visibility: style.visibility,
+            width: rect.width,
+            height: rect.height
+        });
+    }
+
+    return rows;
+}));
+
         const target = linkVisible ? link : option;
 
         await target.click({ timeout: 10000 });
