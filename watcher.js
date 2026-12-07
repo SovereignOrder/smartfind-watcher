@@ -5,7 +5,11 @@ const SMARTFIND_URL =
     "https://hcdsb.sfe.powerschool.com/ui/#/substitute/jobs/available";
 
 const CHECK_INTERVAL = 60000;
-const NTFY_TOPIC = "smartfind-kikonde-LJChmomas";
+const NTFY_TOPIC = process.env.NTFY_TOPIC;
+
+if (!NTFY_TOPIC) {
+    throw new Error("NTFY_TOPIC is missing.");
+}
 
 // Wait for specified no. of ms
 function sleep(milliseconds) {
@@ -135,15 +139,6 @@ async function getAvailableJobs(page) {
         let knownJobIds = new Set();
         let initialized = false;
 
-        //  await sendNotification({
-        //                     jobId: 123456,
-        //                     locationName: "TEST SCHOOL",
-        //                     classfName: "TEST EA POSITION",
-        //                     jobStart: "TEST START",
-        //                     jobEnd: "TEST END"
-        //                 });
-
-        // Continue scanning indefinitely 
         while (true) {
 
             try {
@@ -204,65 +199,6 @@ async function getAvailableJobs(page) {
             // Wait before checking again
             await sleep(CHECK_INTERVAL);
         }
-
-
-        // Initially used to construct POST request
-        // Discarded due to HTTP 403 Forbidden error
-        // Create Payload: Data being sent along with a request
-        /* const payload = {
-            filterOption: {
-                classificationIdList: [0],
-                durationType: ["NONE"],
-                endTime: null,
-                jobEnd: "2026-10-21T03:59:59.999Z",
-                jobInstruction: ["NONE"],
-                jobLocationType: ["NONE"],
-                jobStart: "2026-10-06T04:00:00.000Z",
-                locationGroupIdList: [0],
-                locationIdList: [0],
-                requested: ["NONE"],
-                startTime: null,
-                teacher: null
-            },
-    
-            loadJobs: true,
-    
-            paginationOption: {
-                firstResult: 0,
-                maxResult: 25
-            },
-    
-            restrictCoolDown: false
-        };
-        */
-        // End of Payload
-
-        // Direct API attempt returned HTTP 403 Forbidden
-        // Request reached /api/job/available, SmartFind rejected fetch request
-        /*
-        const jobs = await page.evaluate(async (payload) => {
-            const response = await fetch("/api/job/available", {
-                method: "POST",
-    
-                headers: {
-                    "Content-Type": "application/json"
-                },
-    
-                body: JSON.stringify(payload)
-            });
-    
-            const text = await response.text();
-    
-            return {
-                status: response.status,
-                url: response.url,
-                contentType: response.headers.get("content-type"),
-                first300Characters: text.slice(0, 300)
-            };
-    
-        }, payload);
-        console.log(jobs);
-        */
 
     } // End of main()
 
