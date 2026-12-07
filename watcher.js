@@ -189,9 +189,26 @@ async function main() {
                 error.message.split("\n")[0]
             );
 
-            
+            const url = new URL(scanPage.url());
 
+            if (url.origin === new URL(SMARTFIND_URL).origin &&
+                url.pathname === "/logOnInitAction.do") {
 
+                try {
+                    await scanPage.locator(
+                        'a[href="/sso/oidc/login/2/?source=web"]'
+                    ).click({ timeout: 10000 });
+
+                    await scanPage.waitForURL(SMARTFIND_URL, {
+                        timeout: 60000
+                    });
+
+                    console.log("Returned to Available Jobs.");
+
+                } catch (loginError) {
+                    console.error("Sign-in failed:", loginError.message);
+                }
+            }
         }
         // Wait before checking again
         await sleep(CHECK_INTERVAL);
