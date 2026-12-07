@@ -1,5 +1,7 @@
 'use strict';
 
+process.loadEnvFile();
+
 const { chromium } = require("playwright");
 const SMARTFIND_URL =
     "https://hcdsb.sfe.powerschool.com/ui/#/substitute/jobs/available";
