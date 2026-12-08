@@ -105,40 +105,21 @@ async function signInIfNeeded(page) {
             await page.locator("#supportedBrowser").isVisible()
         );
 
-        console.table(await option.evaluate(element => {
-            const rows = [];
-
-            for (let node = element; node; node = node.parentElement) {
-                const style = getComputedStyle(node);
-                const rect = node.getBoundingClientRect();
-
-                rows.push({
-                    tag: node.tagName,
-                    id: node.id,
-                    display: style.display,
-                    visibility: style.visibility,
-                    width: rect.width,
-                    height: rect.height
-                });
-            }
-
-            return rows;
-        }));
-
-        const microsoft = link.getByText("Microsoft", {
-            exact: true
-        });
-
-        console.log("Microsoft text visible: ", await microsoft.isVisible());
-
-        await microsoft.click({ timeout: 10000 });
-
-        await page.waitForURL(SMARTFIND_URL, {
-            timeout: 60000
-        });
-
-        console.log("Returned to Available Jobs.");
     }
+
+    const microsoft = link.getByText("Microsoft", {
+        exact: true
+    });
+
+    console.log("Microsoft text visible: ", await microsoft.isVisible());
+
+    await microsoft.click({ timeout: 10000 });
+
+    await page.waitForURL(SMARTFIND_URL, {
+        timeout: 60000
+    });
+
+    console.log("Returned to Available Jobs.");
 }
 
 async function main() {
