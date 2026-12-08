@@ -84,6 +84,7 @@ async function getAvailableJobs(page) {
 
     return jobs;
 }
+
 async function signInIfNeeded(page) {
     const url = new URL(page.url());
 
@@ -105,28 +106,32 @@ async function signInIfNeeded(page) {
         );
 
         console.table(await option.evaluate(element => {
-    const rows = [];
+            const rows = [];
 
-    for (let node = element; node; node = node.parentElement) {
-        const style = getComputedStyle(node);
-        const rect = node.getBoundingClientRect();
+            for (let node = element; node; node = node.parentElement) {
+                const style = getComputedStyle(node);
+                const rect = node.getBoundingClientRect();
 
-        rows.push({
-            tag: node.tagName,
-            id: node.id,
-            display: style.display,
-            visibility: style.visibility,
-            width: rect.width,
-            height: rect.height
+                rows.push({
+                    tag: node.tagName,
+                    id: node.id,
+                    display: style.display,
+                    visibility: style.visibility,
+                    width: rect.width,
+                    height: rect.height
+                });
+            }
+
+            return rows;
+        }));
+
+        const microsoft = link.getByText("Microsoft", {
+            exact: true
         });
-    }
 
-    return rows;
-}));
+        console.log("Microsoft text visible: ", await microsoft.isVisible());
 
-        const target = linkVisible ? link : option;
-
-        await target.click({ timeout: 10000 });
+        await microsoft.click({ timeout: 10000 });
 
         await page.waitForURL(SMARTFIND_URL, {
             timeout: 60000
