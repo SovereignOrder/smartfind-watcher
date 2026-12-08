@@ -105,19 +105,20 @@ async function signInIfNeeded(page) {
             await page.locator("#supportedBrowser").isVisible()
         );
 
-    const microsoft = link.getByText("Microsoft", {
-        exact: true
-    });
+        const microsoft = link.getByText("Microsoft", {
+            exact: true
+        });
 
-    console.log("Microsoft text visible: ", await microsoft.isVisible());
+        console.log("Microsoft text visible: ", await microsoft.isVisible());
 
-    await microsoft.click({ timeout: 10000 });
+        await microsoft.click({ timeout: 10000 });
 
-    await page.waitForURL(SMARTFIND_URL, {
-        timeout: 60000
-    });
+        await page.waitForURL(SMARTFIND_URL, {
+            timeout: 60000
+        });
 
-    console.log("Returned to Available Jobs.");
+        console.log("Returned to Available Jobs.");
+    }
 }
 
 async function main() {
