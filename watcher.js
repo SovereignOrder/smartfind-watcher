@@ -105,8 +105,6 @@ async function signInIfNeeded(page) {
             await page.locator("#supportedBrowser").isVisible()
         );
 
-    }
-
     const microsoft = link.getByText("Microsoft", {
         exact: true
     });
